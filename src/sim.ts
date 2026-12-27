@@ -226,7 +226,7 @@ export class Sim {
       if (rel + h > -0.4) {
         const m = Math.abs(diff) - w.arc / 2;
         if (m < PLAYER_HALF) {
-          if (this.surge > 0 || this.grace > 0) {
+          if (this.surge > 0 || this.grace > 0 || this.pct >= 100) {
             w.done = w.smashed = true; this.gain(1.1);
             this.events.push({ t: 'smash', a: this.angle });
             continue;

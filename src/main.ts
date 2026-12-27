@@ -81,13 +81,14 @@ function note(): string {
   if (l <= 20 && !power.charging) return `Your actual ${it} is at ${l}%. Go plug that one in.`;
   return session === 2 || session % 7 === 0 ? `Your actual ${it} is at ${l}%${power.charging ? ' and charging. Show-off.' : '. Just so you know.'}` : '';
 }
+function keepBest() { const d = sim.device, p = Math.floor(sim.pct); if (p > (save.best[d] || 0)) { save.best[d] = p; store(); } }
 function over() {
   const d = sim.device, p = Math.floor(sim.pct), w = world(d), lap = deviceName(d).slice(w.name.length);
-  if (p > (save.best[d] || 0)) save.best[d] = p;
+  keepBest();
   save.pick = d; store();
   $('deadline').textContent = `${w.name}${lap}${w.dead.slice(w.name.length)} at ${p}%`;
   const off = prevBest - p;
-  $('quip').textContent = prevBest > 1 && prevBest < 100 && p > prevBest ? `New best. That’s ${p - prevBest}% further than last time.`
+  $('quip').textContent = prevBest > 1 && prevBest < 100 && p > prevBest ? `New best. That’s ${p - prevBest}% past your old one.`
     : p >= 88 ? `${100 - p}% short. ${quip(d, p)}` : off > 0 && off <= 8 && prevBest < 100 ? `${off}% off your best. ${quip(d, p)}` : quip(d, p);
   $('note').textContent = note();
   const g = $('gfill'), b = $('gbest'), best = save.best[d] || 0;
@@ -159,8 +160,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { pau
 function toggleMute() { save.muted = !save.muted; audio.setMuted(save.muted); $('mute').setAttribute('aria-pressed', String(save.muted)); store(); }
 
 $('play').onclick = () => begin(); $('retry').onclick = () => begin();
-$('mute').onclick = toggleMute; $('pause').onclick = pause; $('resume').onclick = resume;
-$('quit').onclick = () => { audio.resume(); home(); };
+$('mute').onclick = (e) => { toggleMute(); if (e.detail) $('mute').blur(); }; $('pause').onclick = pause; $('resume').onclick = resume;
+$('quit').onclick = () => { if (sim.phase === 'run') keepBest(); audio.resume(); home(); };
 $('share').onclick = async () => {
   const text = `${$('deadline').textContent}. Can you keep yours alive?`, url = location.origin + '/';
   try {

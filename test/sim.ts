@@ -39,4 +39,8 @@ assert.deepEqual([a.s.pct, a.s.meter, a.s.surge, a.s.chain, a.s.bonus, a.s.phase
 const f = run(0, 3, botSteer);
 for (let i = 0; i < 400 && f.s.phase === 'charged'; i++) f.s.step(DT, 0, 0);
 assert.equal(f.s.device, 1); assert.equal(f.s.phase, 'run');
+// Filling the battery in the same step as a hit counts as a win.
+const g = new Sim(); g.start(0, 5); g.pct = 100;
+g.walls.push({ d: g.dist, depth: 0.9, base: g.angle, arc: 2, spin: 0, osc: 0, margin: 9, done: false, smashed: false });
+g.step(DT, 0, 0); assert.equal(g.phase, 'charged');
 console.log('sim ok');
