@@ -23,6 +23,8 @@ let session = 0, diedAt = 0, slow = 1, prevBest = 0, shown = '', shownFill = -1,
 function setScreen(s: typeof screen) { screen = s; document.body.dataset.screen = s; }
 function paint(d: number) {
   document.querySelector('meta[name=theme-color]')!.setAttribute('content', world(d).sky.sea);
+  const css = document.documentElement.style; css.setProperty('--bg', world(d).sky.sea); css.setProperty('--bg2', world(d).sky.sea);
+  $('clock').textContent = world(d).sky.time;
   view.setWorld(d); $('device').textContent = deviceName(d);
   const b = save.best[d] || 0; $('best').textContent = b >= 100 ? 'Charged before' : b > 1 ? `Best ${b}%` : '';
 }
@@ -109,7 +111,7 @@ function handle() {
     case 'full': {
       audio.full(); view.full(); setNum('100%', true); call('Fully charged', true); doFlash(0.7, 500); buzz([20, 40, 60]);
       save.best[e.device] = 100; save.open = Math.max(save.open, e.device + 1); save.pick = e.device + 1; store();
-      setTimeout(() => { if (sim.phase === 'charged') { paint(sim.device + 1); audio.play(sim.device + 1, world(sim.device + 1).root); call(`Next: ${deviceName(sim.device + 1)}`); } }, 1100);
+      setTimeout(() => { if (sim.phase === 'charged') { paint(sim.device + 1); audio.play(sim.device + 1, world(sim.device + 1).root); call(`Next: ${deviceName(sim.device + 1)}, ${world(sim.device + 1).sky.time}`); } }, 1100);
       break;
     }
     case 'next': prevBest = save.best[e.device] || 0; passed = close = false; setNum('1%', true); if (sim.bonus > 1) call(`${sim.bonus} in a row`); break;

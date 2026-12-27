@@ -18,7 +18,7 @@ const P = 180, FLOAT = 16, LINES = 26;
 export class View {
   r: Renderer; reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private f: Frame = { eye: [2, 2.4, -5], look: [0, 1.6, 0], fov: 1, up: 0, bend: [0, 0], roll: 0, pulse: 0, scroll: 0, time: 0, dist: 0,
-    amb: [1, 1, 1], sun: [1, 1, 1], gnd: [0, 0, 0], sea: [0, 0, 0], c1: [1, 1, 1], c2: [1, 1, 1], sunEl: 0.1, text: '1%', bump: 1, hot: 0, casters: 0 };
+    amb: [1, 1, 1], sun: [1, 1, 1], gnd: [0, 0, 0], sea: [0, 0, 0], c1: [1, 1, 1], c2: [1, 1, 1], sunEl: 0.1, high: 0.62, glow: [1, 1, 1], disk: [1, 1, 1], num: [1, 1, 1], stars: 0, moon: 0, text: '1%', bump: 1, hot: 0, casters: 0 };
   private body: RGB = [0, 0, 0]; private prong: RGB = [0, 0, 0];
   private w: World = world(0);
   private px = new Float32Array(P * 8); private pc: RGB[] = Array(P).fill(WHITE); private pi = 0;
@@ -34,22 +34,23 @@ export class View {
     this.phys.onSplash = (x, z, power) => this.splash(x, z, power);
   }
   setNum(t: string, bump: boolean, hot: boolean) { this.f.text = t; if (bump) this.bump = 1; this.hotTo = hot ? 1 : 0; }
-  private hotTo = 0;
+  private hotTo = 0; private sea!: RGB;
 
   setWorld(d: number, now = false) {
-    this.w = world(d); this.r.paint(this.w.sky);
+    this.w = world(d); this.sea = hex(this.w.sky.sea); this.r.paint(this.w.sky);
     if (now) this.colors(1);
   }
-  private colors(k: number) {
+  private colors(k: number) { // damp(4) reaches the new hour in about a second
     const f = this.f, w = this.w;
     const mix = (a: RGB, b: RGB) => { for (let i = 0; i < 3; i++) a[i] = lerp(a[i], b[i], k); };
     
-    const s = w.sky; f.sunEl = lerp(f.sunEl, s.sun, k);
+    const s = w.sky; f.sunEl = lerp(f.sunEl, s.el, k); f.high = lerp(f.high, s.high, k); f.stars = lerp(f.stars, s.stars, k); f.moon = lerp(f.moon, s.stars === 1 ? 1 : 0, k);
+    mix(f.glow, s.glow); mix(f.disk, s.disk); mix(f.num, s.num);
     for (let i = 0; i < 3; i++) {
-      f.amb[i] = lerp(f.amb[i], 0.42 + s.zen[i] * 0.3 + s.mid[i] * 0.16, k); f.gnd[i] = lerp(f.gnd[i], 0.12 + s.mid[i] * 0.3, k);
-      f.sun[i] = lerp(f.sun[i], (0.35 + s.hor[i] * 0.65) * 0.8, k);
+      f.amb[i] = lerp(f.amb[i], s.amb + s.zen[i] * 0.3 + s.mid[i] * 0.16, k); f.gnd[i] = lerp(f.gnd[i], 0.12 + s.mid[i] * 0.3, k);
+      f.sun[i] = lerp(f.sun[i], s.light[i] * (s.stars === 1 ? 0.55 : 0.8), k);
     }
-    mix(f.sea, hex(s.sea)); mix(f.c1, w.cable); mix(f.c2, w.cable2); mix(this.body, w.body); mix(this.prong, w.prong);
+    mix(f.sea, this.sea); mix(f.c1, w.cable); mix(f.c2, w.cable2); mix(this.body, w.body); mix(this.prong, w.prong);
   }
   private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, c: RGB) {
     const o = this.pi * 8, p = this.px; this.pc[this.pi] = c; this.pi = (this.pi + 1) % P;

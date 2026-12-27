@@ -10,7 +10,7 @@ const FULL = `#version 300 es
 out vec2 uv; void main(){uv=vec2(gl_VertexID&1,gl_VertexID>>1)*2.; gl_Position=vec4(uv*2.-1.,.99999,1.);}`;
 const BAKE = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
-uniform vec3 uHor,uMid,uZen,uSun; uniform float uCloud;
+uniform vec3 uHor,uMid,uZen,uSun,uLit,uDark,uGlow; uniform float uCloud,uSide,uAurora;
 float h(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*43.7);}
 float no(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
 float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*no(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.1;a*=.5;}return s;}
@@ -19,22 +19,25 @@ void main(){
   vec3 d=vec3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)); float e=d.y, c=max(dot(d,uSun),0.);
   float near=pow(dot(normalize(d.xz),normalize(uSun.xz))*.5+.5,1.6);
   vec3 s=mix(uHor,uMid,smoothstep(0.,.2,e)); s=mix(s,uZen,smoothstep(.1,.62,e));
-  s=mix(s*vec3(.5,.45,.62)+uZen*.16,s,near);
-  s+=vec3(1.,.45,.16)*(pow(c,7.)*.2+pow(c,60.)*.35);
+  s=mix(s,mix(s*vec3(.5,.45,.62)+uZen*.16,s,near),uSide);
+  s+=uGlow*(pow(c,7.)*.2+pow(c,60.)*.35);
   // clouds on a flat layer overhead, so they compress toward the horizon like real ones
   vec2 p=d.xz/(e+.09)*vec2(.62,1.15)+3.7, sd=normalize(uSun.xz)*.32;
   vec2 q=p+vec2(fb(p*.7),fb(p*.7+5.2))*1.3;
   float a=fb(q), b=fb(q+sd), cov=smoothstep(uCloud,uCloud+.2,a)*smoothstep(.012,.09,e);
-  float lit=clamp(.42+(a-b)*4.2,0.,1.)*(.3+.7*near);
-  vec3 dark=mix(uZen*.62,uMid*.5,.45), hot=mix(uMid*1.1,uHor*1.12+vec3(.06,.05,.02),lit);
-  s=mix(s,mix(dark,hot,lit),cov*.88);
+  float lit=clamp(.42+(a-b)*4.2,0.,1.)*mix(1.,.3+.7*near,uSide);
+  s=mix(s,mix(uDark,uLit,lit),cov*.88);
   // thin high streaks catch the last light
-  float w=fb(vec2(p.x*.5-p.y*.2,p.y*2.6)+20.); s=mix(s,uHor*1.05,smoothstep(.52,.8,w)*.42*near*smoothstep(.05,.3,e));
+  float w=fb(vec2(p.x*.5-p.y*.2,p.y*2.6)+20.); s=mix(s,uLit,smoothstep(.52,.8,w)*.42*mix(.6,near,uSide)*smoothstep(.05,.3,e));
+  if(uAurora>0.){ // curtains: a wandering line with rays rising from it
+    for(int i=0;i<3;i++){ float k=float(i), base=.07+k*.07+.09*fb(vec2(cos(az),sin(az))*(1.3+k*.5)+k*9.);
+      float up=e-base, ray=.35+.65*no(vec2(az*26.+k*31.+fb(d.xz*3.)*5.,k)); float a2=smoothstep(-.008,.02,up)*exp(-max(up,0.)*(7.+k*2.))*ray;
+      s+=mix(vec3(.1,.95,.55),vec3(.5,.25,.9),clamp(up*4.,0.,1.))*a2*.5*(.35+.65*fb(vec2(cos(az),sin(az))*2.+k*4.)*1.4); } }
   o=vec4(clamp(s,0.,1.),1.);
 }`;
 const BACK = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
-uniform vec3 uR,uU,uF,uEye,uSun,uSeaC,uNR,uNF; uniform sampler2D uSkyA,uSkyB,uNum; uniform float uMix,uYaw,uH,uHot,uLod,uPh[6];
+uniform vec3 uR,uU,uF,uEye,uSun,uSeaC,uNR,uNF,uGlow,uDisk,uNumC; uniform float uStars,uMoon,uT; uniform sampler2D uSkyA,uSkyB,uNum; uniform float uMix,uYaw,uH,uHot,uLod,uPh[6];
 uniform vec4 uGX,uGW,uGI;
 ${DIR}
 vec3 env(vec3 d,float l){vec2 t=dirUV(d);t.x+=uYaw;vec3 c=textureLod(uSkyB,t,l).rgb;return uMix<1.?mix(textureLod(uSkyA,t,l).rgb,c,uMix):c;}
@@ -45,12 +48,19 @@ float num(vec3 d,float l){ // the battery number, standing on the horizon
     vec2 c=vec2(mod(g,6.),floor(g/6.)); return textureLod(uNum,(c+vec2((x+.04)/1.14,1.-(p.y+.09)/1.14))/vec2(6.,2.),l).r; } }
   return 0.;
 }
+float h3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float stars(vec3 d){vec3 q=d*95.,i=floor(q),f=fract(q)-.5;float h=h3(i);if(h<.9)return 0.;
+  vec3 o=(vec3(h3(i+7.),h3(i+13.),h3(i+29.))-.5)*.5;return smoothstep(.24,.03,length(f-o))*(.25+(h-.9)*9.)*(.75+.25*sin(uT*2.5+h*900.));}
 void main(){
   vec3 d=normalize(uF+(uv.x*2.-1.)*uR+(uv.y*2.-1.)*uU), c;
-  vec3 nc=mix(vec3(1.,.965,.89),vec3(.25,.93,.42),uHot);
+  vec3 nc=mix(uNumC,vec3(.18,.82,.35)+.08*uNumC,uHot);
   if(d.y>0.){
     c=env(d,0.);
-    float s=dot(d,uSun); c+=vec3(1.,.8,.5)*smoothstep(.99905,.9993,s)+vec3(1.,.42,.15)*pow(max(s,0.),420.)*.55;
+    float s=dot(d,uSun); 
+    if(uStars>0.)c+=stars(d)*uStars*smoothstep(.01,.12,d.y)*(1.-smoothstep(.12,.5,dot(c,vec3(.4))));
+    float disk=smoothstep(.99905,.9993,s); vec3 face=uDisk;
+    if(uMoon>0.&&disk>0.){vec3 m=(d-uSun*s)*24.;float sp=smoothstep(.35,.1,length(m-vec3(.25,.3,0.)))+smoothstep(.3,.08,length(m-vec3(-.35,.05,0.)))+smoothstep(.26,.05,length(m-vec3(.05,-.4,0.)));face*=1.-.14*min(sp,1.)*uMoon;}
+    c=mix(c,max(face,c*(1.-uMoon)),disk)+uGlow*pow(max(s,0.),420.)*.45*(1.-disk);
     float a=num(d,uLod); c=mix(c,nc,smoothstep(.2,.8,a)*.97);
   } else {
     float t=(uEye.y+7.)/max(-d.y,.0025); vec2 p=uEye.xz+d.xz*t; float far=exp(-t*.0075);
@@ -64,7 +74,7 @@ void main(){
     float fr=.05+.95*pow(1.-max(dot(-d,n),0.),4.);
     c=mix(uSeaC,env(r,1.5)*.86,clamp(fr*.95+.1,0.,1.));
     c=mix(c,nc*.9,smoothstep(.1,.9,num(r,uLod+2.2*(1.-far)+.6))*(.28+.5*fr));
-    float s=max(dot(r,uSun),0.); c+=vec3(1.,.55,.25)*(pow(s,900.)*1.5+pow(s,60.)*.16);
+    float s=max(dot(r,uSun),0.); c+=mix(uGlow,uDisk,.35)*(pow(s,900.)*1.5+pow(s,60.)*.16);
     c=mix(env(vec3(d.x,.004,d.z),1.),c,smoothstep(0.,.03,-d.y)*.55+.45);
   }
   o=vec4(c+(fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5)-.5)/255.,1.);
@@ -146,7 +156,7 @@ const AZ = -0.2; // the sun sits a little left of the track
 export interface Frame {
   eye: number[]; look: number[]; fov: number; up: number;
   bend: [number, number]; roll: number; pulse: number; scroll: number; time: number; dist: number;
-  amb: RGB; sun: RGB; gnd: RGB; sea: RGB; c1: RGB; c2: RGB; sunEl: number; text: string; bump: number; hot: number; casters: number;
+  amb: RGB; sun: RGB; gnd: RGB; sea: RGB; c1: RGB; c2: RGB; sunEl: number; high: number; glow: RGB; disk: RGB; num: RGB; stars: number; moon: number; text: string; bump: number; hot: number; casters: number;
 }
 export interface Quat { x: number; y: number; z: number; w: number }
 export const Q0: Quat = { x: 0, y: 0, z: 0, w: 1 };
@@ -250,7 +260,7 @@ export class Renderer {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('no-webgl2');
-    this.gl = gl; this.lightMatrix(); this.init();
+    this.gl = gl; this.init();
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ready = false; });
     canvas.addEventListener('webglcontextrestored', () => { this.init(); this.resize(); });
   }
@@ -322,7 +332,8 @@ export class Renderer {
     gl.viewport(0, 0, SKY_W, SKY_H); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, this.strip * h, SKY_W, h * n);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(p); gl.bindVertexArray(this.empty);
     gl.uniform3fv(u.uHor, s.hor); gl.uniform3fv(u.uMid, s.mid); gl.uniform3fv(u.uZen, s.zen); gl.uniform1f(u.uCloud, s.cloud);
-    gl.uniform3f(u.uSun, Math.sin(AZ) * Math.cos(s.sun), Math.sin(s.sun), -Math.cos(AZ) * Math.cos(s.sun));
+    gl.uniform3fv(u.uLit, s.lit); gl.uniform3fv(u.uDark, s.dark); gl.uniform3fv(u.uGlow, s.glow); gl.uniform1f(u.uSide, s.side); gl.uniform1f(u.uAurora, s.aurora);
+    gl.uniform3f(u.uSun, Math.sin(AZ) * Math.cos(s.el), Math.sin(s.el), -Math.cos(AZ) * Math.cos(s.el));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     this.strip += n; if (this.strip < STRIPS) return;
@@ -338,18 +349,18 @@ export class Renderer {
     this.aspect = w / h; this.gl.viewport(0, 0, w, h);
   }
   /** Orthographic sun view over the stretch of track you can read shadows on. */
-  private lightMatrix() {
-    let x = -0.4, y = 0.62, z = -0.68; const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l; this.L.set([x, y, z]);
+  private lightMatrix(high: number) {
+    let x = -0.4, y = high, z = -0.68; const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l; this.L.set([x, y, z]);
     const h = Math.hypot(z, x), ax = z / h, az = -x / h; // cross(up, L)
-    const bx = y * az, by = z * ax - x * az, bz = -y * ax, m = this.light, c = [0, 0, -17], sx = 1 / 15, sy = 1 / 24, sz = -1 / 40;
-    m.set([ax * sx, bx * sy, x * sz, 0, 0, by * sy, y * sz, 0, az * sx, bz * sy, z * sz, 0,
-      -(ax * c[0] + az * c[2]) * sx, -(bx * c[0] + by * c[1] + bz * c[2]) * sy, -(x * c[0] + y * c[1] + z * c[2]) * sz, 1]);
+    const bx = y * az, by = z * ax - x * az, bz = -y * ax, m = this.light, cz = -17, sx = 1 / 15, sy = 1 / 24, sz = -1 / 40;
+    const put = [ax * sx, bx * sy, x * sz, 0, 0, by * sy, y * sz, 0, az * sx, bz * sy, z * sz, 0,
+      -az * cz * sx, -bz * cz * sy, -z * cz * sz, 1]; m.set(put);
   }
   render(f: Frame, dt: number) {
     const gl = this.gl, q = LEVELS[this.level], { box, arc, tube } = this;
     if (!this.ready) { box.n = arc.n = 0; return; }
     if (this.strip >= 0) this.bakeStrip(1); else this.mix = Math.min(1, this.mix + dt * 1.6);
-    this.camera(f);
+    this.camera(f); this.lightMatrix(f.high);
     tube.put(0, CABLE_R, 0, 2, 1, 1, 1, 0, f.c1, 0, Q0, 0);
     box.upload(gl); arc.upload(gl); tube.upload(gl);
     const world = (u: Prog['u']) => { gl.uniform1f(u.uRoll, f.roll); gl.uniform1f(u.uPulse, f.pulse); gl.uniformMatrix4fv(u.uLight, false, this.light); };
@@ -383,6 +394,7 @@ export class Renderer {
     gl.useProgram(p); gl.bindVertexArray(this.empty); gl.depthMask(false);
     gl.uniform3f(u.uR, a.rx * k, a.ry * k, a.rz * k); gl.uniform3f(u.uU, a.ux * t, a.uy * t, a.uz * t); gl.uniform3f(u.uF, a.fx, a.fy, a.fz);
     gl.uniform3f(u.uEye, f.eye[0], f.eye[1], f.eye[2]); gl.uniform3fv(u.uSeaC, f.sea); gl.uniform1f(u.uMix, this.mix); gl.uniform1f(u.uHot, f.hot);
+    gl.uniform3fv(u.uGlow, f.glow); gl.uniform3fv(u.uDisk, f.disk); gl.uniform3fv(u.uNumC, f.num); gl.uniform1f(u.uStars, f.stars); gl.uniform1f(u.uMoon, f.moon); gl.uniform1f(u.uT, f.time);
     const h = Math.hypot(a.fx, a.fz), nx = a.fx / h, nz = a.fz / h, view = Math.atan2(a.fx, -a.fz), sa = AZ + view - yaw * Math.PI * 2, ce = Math.cos(f.sunEl);
     gl.uniform1f(u.uYaw, yaw - view / (Math.PI * 2));
     gl.uniform3f(u.uSun, Math.sin(sa) * ce, Math.sin(f.sunEl), -Math.cos(sa) * ce); gl.uniform3f(u.uNF, nx, 0, nz); gl.uniform3f(u.uNR, -nz, 0, nx);
