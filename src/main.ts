@@ -126,7 +126,7 @@ let bot: ((s: Sim) => number) | null = null;
 const steer = () => (bot ? bot(sim) : (R.some((k) => keys.has(k)) ? 1 : 0) - (L.some((k) => keys.has(k)) ? 1 : 0));
 addEventListener('pointerdown', (e) => {
   if ((e.target as Element).closest('button,nav')) return;
-  if (screen === 'run') { ptr = e.pointerId; px = e.clientX; }
+  if (screen === 'run') { if (ptr !== -1) return; ptr = e.pointerId; px = e.clientX; }
   else if (screen === 'over' && performance.now() - diedAt > 900) { begin(); ptr = e.pointerId; px = e.clientX; }
 });
 addEventListener('pointermove', (e) => {
@@ -153,7 +153,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 function pause() { if (screen !== 'run' || sim.phase === 'dead') return; setScreen('paused'); audio.suspend(); keys.clear(); ptr = -1; }
-function resume() { if (screen !== 'paused') return; setScreen('run'); audio.resume(); last = 0; sim.grace = Math.max(sim.grace, 0.8); }
+function resume() { if (screen !== 'paused') return; setScreen('run'); audio.resume(); last = 0; slow = Math.min(slow, 0.12); } // time eases back in
 addEventListener('blur', () => { keys.clear(); if (!bot) pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.suspend(); } else if (screen !== 'paused') audio.resume(); });
 function toggleMute() { save.muted = !save.muted; audio.setMuted(save.muted); $('mute').setAttribute('aria-pressed', String(save.muted)); store(); }
