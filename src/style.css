@@ -29,7 +29,7 @@ body[data-screen=run] .fast{opacity:1}
 
 .panel{isolation:isolate;position:absolute;left:0;right:0;bottom:0;padding:0 var(--pad) calc(env(safe-area-inset-bottom) + 20px);display:grid;justify-items:center;text-align:center;gap:10px;opacity:0;visibility:hidden;transform:translateY(24px);transition:opacity .22s,transform .32s cubic-bezier(.2,1.2,.4,1),visibility 0s .3s;pointer-events:none}
 body[data-screen=title] #title,body[data-screen=over] #over,body[data-screen=paused] #paused{opacity:1;visibility:visible;transform:none;transition-delay:0s;pointer-events:auto}
-.panel::before{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:0;top:-110px;background:linear-gradient(transparent,var(--bg2) 38%);opacity:.93;pointer-events:none}
+.panel::before{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:-40px;top:-110px;background:linear-gradient(transparent,var(--bg2) 38%);opacity:.93;pointer-events:none}
 #paused{padding-bottom:22vh}
 h1,h2{font:400 clamp(28px,5.6vw,46px)/1.04 Bagel,system-ui;letter-spacing:-.012em;text-wrap:balance}
 .panel p{max-width:42ch;text-wrap:balance}
