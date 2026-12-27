@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port 5199 --strictPort",
     "typecheck": "tsc --noEmit",
-    "test": "node test/sim.ts 0,1,2 & a=$!; node test/sim.ts 3,4,5 & b=$!; node test/sim.ts 6,7,8 & c=$!; node test/sim.ts 9,10,11 & d=$!; wait $a && wait $b && wait $c && wait $d",
+    "test": "node test/sim.ts 0,1,2 & a=$!; node test/sim.ts 3,4,5 & b=$!; node test/sim.ts 6,7,8 & c=$!; node test/sim.ts 9,10,11 & d=$!; node test/physics.ts & e=$!; wait $a && wait $b && wait $c && wait $d && wait $e",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 5198 --strictPort"
   },

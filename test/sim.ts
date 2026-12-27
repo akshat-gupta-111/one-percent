@@ -43,4 +43,5 @@ assert.equal(f.s.device, 1); assert.equal(f.s.phase, 'run');
 const g = new Sim(); g.start(0, 5); g.pct = 100;
 g.walls.push({ d: g.dist, depth: 0.9, base: g.angle, arc: 2, spin: 0, osc: 0, margin: 9, done: false, smashed: false });
 g.step(DT, 0, 0); assert.equal(g.phase, 'charged');
+g.start(0, 5, 0.6); assert.equal(g.meter, 0.6); g.start(0, 5); assert.equal(g.meter, 0);
 console.log('sim ok');
