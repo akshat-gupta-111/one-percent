@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>1%: charge everything before it dies</title>
+<meta name="description" content="Everything you own is about to die. Race along the cable, dodge the notifications and get it to 100%. A tiny 3D game that loads instantly.">
+<meta name="theme-color" content="#ffd84a">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" href="/src/fonts/bagel.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-screen="title">
+<div class="sky" id="skyA"></div><div class="sky" id="skyB"></div>
+<div class="num" id="num" aria-hidden="true">1%</div>
+<canvas id="c" aria-label="A plug racing along a charging cable"></canvas>
+<div class="flash" id="flash"></div>
+
+<header class="top">
+  <div class="goal"><b id="device">Earbuds</b><span id="best"></span></div>
+  <div class="tools">
+    <button id="mute" class="tool" aria-label="Mute sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
+    <button id="pause" class="tool" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" stroke-width="3.4"/></svg></button>
+  </div>
+</header>
+
+<div class="calls" id="calls" aria-hidden="true"></div>
+<div class="fast" id="fast"><i id="fill"></i><span>Fast charge</span></div>
+
+<main class="panel" id="title">
+  <h1>Everything you own is about to die</h1>
+  <p id="how">Drag to spin around the cable. Dodge the red, grab the green, get to 100%.</p>
+  <button class="go" id="play">Plug in</button>
+  <nav class="devices" data-devices aria-label="Choose a device"></nav>
+</main>
+
+<section class="panel" id="over" aria-live="polite">
+  <h2 id="deadline"></h2>
+  <p id="quip"></p>
+  <div class="gauge" id="gauge" role="img"><i id="gfill"></i><u id="gbest"></u></div>
+  <p class="note" id="note"></p>
+  <div class="row"><button class="go" id="retry">Plug back in</button><button class="alt" id="share">Share</button></div>
+  <nav class="devices" data-devices aria-label="Choose a device"></nav>
+</section>
+
+<section class="panel" id="paused">
+  <h2>Paused</h2><p>The battery is holding. Take your time.</p>
+  <div class="row"><button class="go" id="resume">Keep going</button><button class="alt" id="quit">Quit</button></div>
+</section>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

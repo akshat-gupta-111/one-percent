@@ -1,0 +1,58 @@
+@font-face{font-family:Bagel;src:url(./fonts/bagel.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Instrument;src:url(./fonts/instrument.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--ink:#33230a;--num:#fff;--bg:#ffd84a;--bg2:#ffb52e;--pad:max(18px,env(safe-area-inset-left))}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#ffd84a}
+body{position:fixed;inset:0;color:var(--ink);font:500 17px/1.45 Instrument,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+.sky,canvas,.flash{position:absolute;inset:0;width:100%;height:100%}
+.sky{background:radial-gradient(120% 90% at 50% 34%,var(--a,#ffd84a),var(--b,#ffb52e));transition:opacity .7s linear}
+#skyB{opacity:0}
+canvas{display:block}
+.flash{background:#fff;opacity:0;pointer-events:none}
+
+/* The battery number is the horizon. It sits behind the 3D scene. */
+.num{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 3vh);text-align:center;font:400 min(41vw,47vh)/1 Bagel,system-ui;letter-spacing:-.015em;color:var(--num);contain:layout style;transform-origin:50% 60%;transition:color .3s}
+.num.hot{color:#2fd158}
+
+.top{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:var(--pad);right:var(--pad);display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.goal{display:grid;line-height:1.2;transition:opacity .2s}.goal b{font:400 22px/1.15 Bagel,system-ui}.goal span{font-size:15px}
+.tools{display:flex;gap:4px;margin:-6px -8px 0 0}
+.tool{pointer-events:auto;width:44px;height:44px;padding:9px;border:0;background:none;color:inherit;border-radius:50%;cursor:pointer}
+.tool svg{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.cross,[aria-pressed=true] .wave{display:none}[aria-pressed=true] .cross{display:inline}
+body:not([data-screen=run]) #pause{display:none}body[data-screen=title] .goal{visibility:hidden}
+
+.calls{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 118px);height:0;pointer-events:none}
+.calls div{position:absolute;top:0;left:50%;white-space:nowrap;padding:9px 16px 10px;border-radius:13px;background:var(--ink);font:400 clamp(22px,4vw,30px)/1 Bagel,system-ui;color:var(--bg);opacity:0;will-change:transform,opacity}
+.fast{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);width:min(250px,60vw);height:30px;margin-left:calc(min(250px,60vw)/-2);border-radius:10px;background:rgb(255 255 255/.55);overflow:hidden;color:#14351f;opacity:0;transition:opacity .25s;pointer-events:none}
+.fast i{position:absolute;inset:0;background:#2fd158;transform:scaleX(0);transform-origin:0 50%}
+.fast span{position:relative;display:block;text-align:center;font-weight:650;font-size:15px;line-height:30px}
+body[data-screen=run] .fast{opacity:1}
+
+.panel{isolation:isolate;position:absolute;left:0;right:0;bottom:0;padding:0 var(--pad) calc(env(safe-area-inset-bottom) + 20px);display:grid;justify-items:center;text-align:center;gap:10px;opacity:0;visibility:hidden;transform:translateY(24px);transition:opacity .22s,transform .32s cubic-bezier(.2,1.2,.4,1),visibility 0s .3s;pointer-events:none}
+body[data-screen=title] #title,body[data-screen=over] #over,body[data-screen=paused] #paused{opacity:1;visibility:visible;transform:none;transition-delay:0s;pointer-events:auto}
+.panel::before{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:0;top:-110px;background:linear-gradient(transparent,var(--bg2) 38%);opacity:.93;pointer-events:none}
+#paused{padding-bottom:22vh}
+h1,h2{font:400 clamp(28px,5.6vw,46px)/1.04 Bagel,system-ui;letter-spacing:-.012em;text-wrap:balance}
+.panel p{max-width:42ch;text-wrap:balance}
+.note:empty{display:none}
+.row{display:flex;gap:10px;margin-top:4px}
+.go,.alt{font:400 23px/1 Bagel,system-ui;border:0;border-radius:16px;padding:17px 30px 18px;cursor:pointer;transition:transform .12s}
+.go{background:#2fd158;color:#08290f}.alt{background:rgb(255 255 255/.6);color:#1c1530}
+.go:active,.alt:active{transform:scale(.95)}
+#play{margin-top:4px;padding-inline:44px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.gauge{position:relative;width:min(340px,80vw);height:22px;border-radius:8px;background:rgb(255 255 255/.55);overflow:hidden}
+.gauge i{position:absolute;inset:0;background:#2fd158;transform:scaleX(0);transform-origin:0 50%}
+.gauge i.low{background:#ff3b30}
+.gauge u{position:absolute;inset:0;border-left:4px solid var(--ink);transform:translateX(0);text-decoration:none}
+body.light .gauge u{border-color:#1c1530}
+.devices{display:flex;gap:4px;margin-top:8px;max-width:100%;overflow-x:auto;scrollbar-width:none;touch-action:pan-x;padding:4px}
+.devices button{flex:none;font:600 15px/1 Instrument,system-ui;color:inherit;background:none;border:0;border-radius:10px;padding:13px 12px 14px;cursor:pointer}
+.devices button[aria-current=true]{background:var(--ink);color:var(--bg)}
+.devices button:disabled{opacity:.62;cursor:default}
+.devices button:disabled::after{content:" locked";font-weight:500}
+.fail{position:absolute;inset:auto 24px 24px;text-align:center}
+@media (orientation:portrait){.num{top:calc(env(safe-area-inset-top) + 9.5vh)}}
+@media (max-height:520px){.num{font-size:44vh}.panel{gap:6px;padding-bottom:10px}#title p,#over #quip{display:none}.devices{margin-top:0}h1,h2{font-size:26px}.go,.alt{padding-block:12px 13px}}
+@media (prefers-reduced-motion:reduce){.panel,.sky{transition-duration:.01s}}
