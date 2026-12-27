@@ -1,20 +1,18 @@
 @font-face{font-family:Bagel;src:url(./fonts/bagel.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Instrument;src:url(./fonts/instrument.woff2) format("woff2");font-weight:400 700;font-display:swap}
-:root{--ink:#33230a;--num:#fff;--bg:#ffd84a;--bg2:#ffb52e;--pad:max(18px,env(safe-area-inset-left))}
+:root{--ink:#fff3e2;--num:#fff6e4;--bg:#2a1326;--bg2:#1d0e20;--pad:max(18px,env(safe-area-inset-left))}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#ffd84a}
-body{position:fixed;inset:0;color:var(--ink);font:500 17px/1.45 Instrument,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
-.sky,canvas,.flash{position:absolute;inset:0;width:100%;height:100%}
-.sky{background:radial-gradient(120% 90% at 50% 34%,var(--a,#ffd84a),var(--b,#ffb52e));transition:opacity .7s linear}
-#skyB{opacity:0}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#2a1326}
+body{position:fixed;inset:0;background:linear-gradient(#5b3a74,#ee5a3c 30%,#ffb055 46%,#7a3038 47%,#2a1326 75%);color:var(--ink);font:500 17px/1.45 Instrument,system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas,.flash{position:absolute;inset:0;width:100%;height:100%}
 canvas{display:block}
 .flash{background:#fff;opacity:0;pointer-events:none}
 
 /* The battery number is the horizon. It sits behind the 3D scene. */
-.num{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 3vh);text-align:center;font:400 min(41vw,47vh)/1 Bagel,system-ui;letter-spacing:-.015em;color:var(--num);contain:layout style;transform-origin:50% 60%;transition:color .3s}
-.num.hot{color:#2fd158}
+.num{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 3vh);text-align:center;font:400 min(41vw,47vh)/1 Bagel,system-ui;letter-spacing:-.015em;color:var(--num)}
 
 .top{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:var(--pad);right:var(--pad);display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.top{filter:drop-shadow(0 1px 3px rgb(40 10 30/.6))}
 .goal{display:grid;line-height:1.2;transition:opacity .2s}.goal b{font:400 22px/1.15 Bagel,system-ui}.goal span{font-size:15px}
 .tools{display:flex;gap:4px;margin:-6px -8px 0 0}
 .tool{pointer-events:auto;width:44px;height:44px;padding:9px;border:0;background:none;color:inherit;border-radius:50%;cursor:pointer}
@@ -35,6 +33,9 @@ body[data-screen=title] #title,body[data-screen=over] #over,body[data-screen=pau
 #paused{padding-bottom:22vh}
 h1,h2{font:400 clamp(28px,5.6vw,46px)/1.04 Bagel,system-ui;letter-spacing:-.012em;text-wrap:balance}
 .panel p{max-width:42ch;text-wrap:balance}
+.boost{font-weight:650}
+.tries{display:flex;align-items:flex-end;gap:5px;height:44px}.tries[hidden]{display:none}
+.tries i{width:14px;height:44px;border-radius:4px;background:var(--ink);opacity:.45;transform:scaleY(var(--h));transform-origin:50% 100%}.tries i.now{opacity:1}.tries i.peak{opacity:1;background:#2fd158}
 .note:empty{display:none}
 .row{display:flex;gap:10px;margin-top:4px}
 .go,.alt{font:400 23px/1 Bagel,system-ui;border:0;border-radius:16px;padding:17px 30px 18px;cursor:pointer;transition:transform .12s}
@@ -45,8 +46,7 @@ h1,h2{font:400 clamp(28px,5.6vw,46px)/1.04 Bagel,system-ui;letter-spacing:-.012e
 .gauge{position:relative;width:min(340px,80vw);height:22px;border-radius:8px;background:rgb(255 255 255/.55);overflow:hidden}
 .gauge i{position:absolute;inset:0;background:#2fd158;transform:scaleX(0);transform-origin:0 50%}
 .gauge i.low{background:#ff3b30}
-.gauge u{position:absolute;inset:0;border-left:4px solid var(--ink);transform:translateX(0);text-decoration:none}
-body.light .gauge u{border-color:#1c1530}
+.gauge u{position:absolute;inset:0;border-left:4px solid #1c1530;transform:translateX(0);text-decoration:none}
 .devices{display:flex;gap:4px;margin-top:8px;max-width:100%;overflow-x:auto;scrollbar-width:none;touch-action:pan-x;padding:4px}
 .devices button{flex:none;font:600 15px/1 Instrument,system-ui;color:inherit;background:none;border:0;border-radius:10px;padding:13px 12px 14px;cursor:pointer}
 .devices button[aria-current=true]{background:var(--ink);color:var(--bg)}
@@ -54,5 +54,5 @@ body.light .gauge u{border-color:#1c1530}
 .devices button:disabled::after{content:" locked";font-weight:500}
 .fail{position:absolute;inset:auto 24px 24px;text-align:center}
 @media (orientation:portrait){.num{top:calc(env(safe-area-inset-top) + 9.5vh)}}
-@media (max-height:520px){.num{font-size:44vh}.panel{gap:6px;padding-bottom:10px}#title p,#over #quip{display:none}.devices{margin-top:0}h1,h2{font-size:26px}.go,.alt{padding-block:12px 13px}}
-@media (prefers-reduced-motion:reduce){.panel,.sky{transition-duration:.01s}}
+@media (max-height:520px){.num{font-size:44vh}.panel{gap:6px;padding-bottom:10px}#title p,#over #quip,.tries,.note{display:none}.devices{margin-top:0}h1,h2{font-size:26px}.go,.alt{padding-block:12px 13px}}
+@media (prefers-reduced-motion:reduce){.panel{transition-duration:.01s}}

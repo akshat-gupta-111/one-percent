@@ -15,9 +15,9 @@ export interface Cell { d: number; a: number; taken: boolean }
 export type Ev =
   | { t: 'cell'; a: number; n: number }
   | { t: 'close'; chain: number; side: number }
-  | { t: 'smash'; a: number }
+  | { t: 'smash'; a: number; w: Wall }
   | { t: 'surge' } | { t: 'surgeEnd' }
-  | { t: 'die'; long: boolean }
+  | { t: 'die'; w: Wall }
   | { t: 'full'; device: number } | { t: 'next'; device: number };
 
 export function rng(seed: number) {
@@ -64,14 +64,15 @@ export class Sim {
   private path = 0;
   private last = -1;
 
-  start(device: number, seed: number) {
+  /** carry: how much of a fast charge survives from the last run (0..1). */
+  start(device: number, seed: number, carry = 0) {
     this.rand = rng(seed);
     this.device = device;
     this.pct = 1;
     this.angle = this.target = angDiff(this.angle, 0);
     this.vel = this.keyVel = this.meter = this.surge = this.chain = this.chainT = 0;
     this.streak = this.streakT = this.bonus = this.timer = 0;
-    this.grace = 0;
+    this.grace = 0; this.meter = clamp(carry, 0, 0.95);
     this.speed = this.cruise();
     this.phase = 'run';
     this.clearTrack(1.5);
@@ -182,7 +183,7 @@ export class Sim {
 
     const goal = this.phase === 'dead' ? 0 : this.phase === 'idle' ? 8
       : this.cruise() * (this.surge > 0 ? 1.5 : this.phase === 'charged' ? 1.7 : 1);
-    this.speed += (goal - this.speed) * Math.min(1, dt * (this.phase === 'dead' ? 7 : 3.5));
+    this.speed += (goal - this.speed) * Math.min(1, dt * (this.phase === 'dead' ? 16 : 3.5));
     this.dist += this.speed * dt;
     if (!live) return;
 
@@ -228,11 +229,11 @@ export class Sim {
         if (m < PLAYER_HALF) {
           if (this.surge > 0 || this.grace > 0 || this.pct >= 100) {
             w.done = w.smashed = true; this.gain(1.1);
-            this.events.push({ t: 'smash', a: this.angle });
+            this.events.push({ t: 'smash', a: this.angle, w });
             continue;
           }
           this.phase = 'dead'; this.chain = 0;
-          this.events.push({ t: 'die', long: w.depth > 2 });
+          this.events.push({ t: 'die', w });
           return;
         }
         w.margin = Math.min(w.margin, m);

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>1%: charge everything before it dies</title>
 <meta name="description" content="Everything you own is about to die. Race along the cable, dodge the notifications and get it to 100%. A tiny 3D game that loads instantly.">
-<meta name="theme-color" content="#ffd84a">
+<meta name="theme-color" content="#2a1326">
 <meta property="og:title" content="1%: charge everything before it dies">
 <meta property="og:description" content="Everything you own is about to die. How far can you get?">
 <meta property="og:image" content="https://charge.akshatcodes.me/og.jpg">
@@ -17,7 +17,6 @@
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body data-screen="title">
-<div class="sky" id="skyA"></div><div class="sky" id="skyB"></div>
 <div class="num" id="num" aria-hidden="true">1%</div>
 <canvas id="c" aria-label="A plug racing along a charging cable"></canvas>
 <div class="flash" id="flash"></div>
@@ -44,6 +43,8 @@
   <h2 id="deadline"></h2>
   <p id="quip"></p>
   <div class="gauge" id="gauge" role="img"><i id="gfill"></i><u id="gbest"></u></div>
+  <div class="tries" id="tries" role="img" hidden></div>
+  <p class="boost" id="boost"></p>
   <p class="note" id="note"></p>
   <div class="row"><button class="go" id="retry">Plug back in</button><button class="alt" id="share">Share</button></div>
   <nav class="devices" data-devices aria-label="Choose a device"></nav>

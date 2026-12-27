@@ -1,7 +1,8 @@
 // Turns simulation state into instances, camera and particles. No allocation per frame in the hot paths.
-import { Sim, angDiff } from './sim.ts';
+import { Sim, angDiff, type Wall } from './sim.ts';
 import { CABLE_R, Q0, Renderer, type Frame, type Quat } from './gl.ts';
 import { CHARGE, DANGER, hex, world, type RGB, type World } from './worlds.ts';
+import { Physics, SEA } from './physics.ts';
 
 const WHITE = hex('#ffffff'), BLACK = hex('#17132b'), DEEP = hex('#1d8f3d');
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -11,12 +12,13 @@ const euler = (q: Quat, x: number, y: number, z: number) => {
   q.x = sx * cy * cz + cx * sy * sz; q.y = cx * sy * cz - sx * cy * sz;
   q.z = cx * cy * sz + sx * sy * cz; q.w = cx * cy * cz - sx * sy * sz; return q;
 };
+const SHARD = [DANGER, hex('#d9261d'), hex('#ff5b4d')];
 const P = 180, FLOAT = 16, LINES = 26;
 
 export class View {
   r: Renderer; reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private f: Frame = { eye: [2, 2.4, -5], look: [0, 1.6, 0], fov: 1, up: 0, bend: [0, 0], roll: 0, pulse: 0, scroll: 0, shade: 1,
-    sky: [1, 1, 1], c1: [1, 1, 1], c2: [1, 1, 1] };
+  private f: Frame = { eye: [2, 2.4, -5], look: [0, 1.6, 0], fov: 1, up: 0, bend: [0, 0], roll: 0, pulse: 0, scroll: 0, time: 0, dist: 0,
+    amb: [1, 1, 1], sun: [1, 1, 1], gnd: [0, 0, 0], sea: [0, 0, 0], c1: [1, 1, 1], c2: [1, 1, 1], sunEl: 0.1, text: '1%', bump: 1, hot: 0, casters: 0 };
   private body: RGB = [0, 0, 0]; private prong: RGB = [0, 0, 0];
   private w: World = world(0);
   private px = new Float32Array(P * 8); private pc: RGB[] = Array(P).fill(WHITE); private pi = 0;
@@ -24,19 +26,30 @@ export class View {
   private ln = Array.from({ length: LINES }, (_, i) => ({ a: i * 1.9, r: 3.4 + (i * 1.7) % 6, z: -i * 5.5 }));
   private tail = new Float32Array(48); private th = 0; private tt = 0;
   private shake = 0; private squash = 0; private t = 0; private kick = 0; private dead = 0; private blinkAt = 2;
-  private fx = [0, 0, 0]; private fv = [0, 0, 0]; private spin = 0; private first = true; private green = 0;
+  readonly phys = new Physics(); private bump = 0; private rope = new Float64Array(60); private hp = [0, 0, 0]; private first = true; private green = 0;
   private q1: Quat = { ...Q0 }; private q2: Quat = { ...Q0 };
 
-  constructor(r: Renderer) { this.r = r; this.setWorld(0, true); }
+  constructor(r: Renderer) {
+    this.r = r; this.setWorld(0, true);
+    this.phys.onSplash = (x, z, power) => this.splash(x, z, power);
+  }
+  setNum(t: string, bump: boolean, hot: boolean) { this.f.text = t; if (bump) this.bump = 1; this.hotTo = hot ? 1 : 0; }
+  private hotTo = 0;
 
   setWorld(d: number, now = false) {
-    this.w = world(d);
+    this.w = world(d); this.r.paint(this.w.sky);
     if (now) this.colors(1);
   }
   private colors(k: number) {
     const f = this.f, w = this.w;
     const mix = (a: RGB, b: RGB) => { for (let i = 0; i < 3; i++) a[i] = lerp(a[i], b[i], k); };
-    mix(f.sky, w.sky); mix(f.c1, w.cable); mix(f.c2, w.cable2); mix(this.body, w.body); mix(this.prong, w.prong);
+    
+    const s = w.sky; f.sunEl = lerp(f.sunEl, s.sun, k);
+    for (let i = 0; i < 3; i++) {
+      f.amb[i] = lerp(f.amb[i], 0.42 + s.zen[i] * 0.3 + s.mid[i] * 0.16, k); f.gnd[i] = lerp(f.gnd[i], 0.12 + s.mid[i] * 0.3, k);
+      f.sun[i] = lerp(f.sun[i], (0.35 + s.hor[i] * 0.65) * 0.8, k);
+    }
+    mix(f.sea, hex(s.sea)); mix(f.c1, w.cable); mix(f.c2, w.cable2); mix(this.body, w.body); mix(this.prong, w.prong);
   }
   private spawn(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, c: RGB) {
     const o = this.pi * 8, p = this.px; this.pc[this.pi] = c; this.pi = (this.pi + 1) % P;
@@ -51,14 +64,54 @@ export class View {
   }
   cell() { this.squash = 1; this.burst(4, CHARGE, 3.2, 0, 0.13); }
   close(side: number, chain: number) { this.burst(6 + chain, WHITE, 5, side, 0.12); this.kick = Math.max(this.kick, 0.35); }
-  smash() { this.shake = 0.5; this.kick = 1; this.burst(16, DANGER, 9, 0, 0.42); this.burst(5, WHITE, 8, 0, 0.2); }
+  /** Break a wall into real pieces and share the plug's momentum between them. */
+  private shatter(w: Wall, s: Sim, power: number) {
+    const long = w.depth > 2, nz = long ? Math.min(9, Math.ceil(w.depth / 2)) : 1, na = Math.max(2, Math.min(long ? 2 : 11, Math.round(w.arc / 0.38)));
+    const da = w.arc / na, dz = w.depth / nz, R = CABLE_R + 0.55, base = s.wallAngle(w) - s.angle, z0 = s.dist - w.d, tx = s.vel * R;
+    for (let i = 0; i < na; i++) for (let k = 0; k < nz; k++) for (let j = 0; j < 2; j++) {
+      const a = base + ((i + 0.5) / na - 0.5) * w.arc, r = CABLE_R + 0.32 + j * 0.62, z = z0 + ((k + 0.5) / nz - 0.5) * w.depth;
+      const b = this.phys.add(-1, (da * r) / 2 * 0.94, 0.3, (dz / 2) * 0.94, 1.6, 4, (i + j) % 3);
+      const sx = Math.sin(a), sy = Math.cos(a); b.p[0] = sx * r; b.p[1] = sy * r; b.p[2] = z; b.q.z = Math.sin(-a / 2); b.q.w = Math.cos(a / 2); b.rest = 0.42;
+      const dx = b.p[0], dy = b.p[1] - R, d2 = dx * dx + dy * dy + z * z * 0.3, near = Math.exp(-d2 / 2.2), m = 1 / b.im;
+      const J = m * s.speed * power * near;
+      // struck on the face nearest the plug, so pieces tumble instead of sliding
+      this.phys.impulse(b, -dx * 0.25, -dy * 0.25, dz * 0.4, sx * J * 0.22 + tx * m * near * 0.5, sy * J * 0.25 + m * near * 3, -J);
+      this.phys.impulse(b, 0, 0, 0, sx * m * (1.2 + Math.random() * 2), sy * m * (1.2 + Math.random() * 2), 0);
+    }
+  }
+  private splash(x: number, z: number, power: number) {
+    const n = Math.round(3 + power * 7);
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.28; this.spawn(x, SEA + 0.1, z, Math.cos(a) * 2 * power, 4 + 6 * power * Math.random(), Math.sin(a) * 2 * power, 0.5 + 0.4 * power, 0.12 + 0.16 * power, WHITE); }
+  }
+  smash(w: Wall, s: Sim) { this.shake = 0.5; this.kick = 1; this.shatter(w, s, 0.8); this.burst(6, WHITE, 8, 0, 0.16); }
   surge() { this.kick = 1.6; this.burst(26, CHARGE, 9, 0, 0.24); }
   full() { this.kick = 2; for (let i = 0; i < 3; i++) this.burst(22, [CHARGE, WHITE, this.w.prop[1]][i], 11, 0, 0.32); }
-  die() {
-    this.dead = 0.001; this.shake = 1; this.burst(18, DANGER, 8, 0, 0.34); this.burst(14, WHITE, 7, 0, 0.2);
-    this.fx = [0, 0, 0]; this.fv = [(Math.random() < 0.5 ? -1 : 1) * 2.1, 8.5, 5]; this.spin = 0;
+  die(w: Wall, s: Sim) {
+    this.dead = 0.001; this.shake = 1; w.smashed = true;
+    this.shatter(w, s, 0.42); this.burst(12, WHITE, 7, 0, 0.16);
+    // The plug is a body now: it meets the wall off centre, so it bounces back with spin.
+    const h = this.phys.add(0, 0.49, 0.38, 0.62, 1.3, 1e9, 0), m = 1 / h.im, side = Math.sign(angDiff(s.wallAngle(w), s.angle)) || 1, y = CABLE_R + 0.52;
+    h.p[1] = y; h.rest = 0.5; h.v[0] = s.vel * y * 0.6; h.v[1] = 1; h.v[2] = -s.speed;
+    this.phys.impulse(h, side * 0.12, -0.14, -0.6, -side * m * 1.6, m * (4.5 + s.speed * 0.05), m * s.speed * 1.16);
+    this.hp = [0, y, 0];
+    for (let i = 0; i < 10; i++) { this.rope[i * 6] = 0; this.rope[i * 6 + 1] = CABLE_R + 0.45; this.rope[i * 6 + 2] = 0.6 + i * 0.23; for (let k = 0; k < 3; k++) this.rope[i * 6 + 3 + k] = this.rope[i * 6 + k]; }
   }
-  revive() { this.dead = 0; this.kick = 0.8; this.px.fill(0); }
+  revive() { this.dead = 0; this.kick = 0.8; this.px.fill(0); this.phys.clear(); }
+  /** The cord: ten points under gravity, held at fixed distances and tied to the plug. */
+  private cord(dt: number, scroll: number, ax: number, ay: number, az: number) {
+    const o = this.rope, g = 20 * dt * dt;
+    for (let i = 0; i < 10; i++) for (let k = 0; k < 3; k++) {
+      const c = i * 6 + k, move = (o[c] - o[c + 3]) * 0.985, z = k === 2 ? scroll * dt : 0; o[c + 3] = o[c] + z; o[c] += move + z - (k === 1 ? g : 0);
+    }
+    for (let it = 0; it < 6; it++) {
+      o[0] = ax; o[1] = ay; o[2] = az;
+      for (let i = 1; i < 10; i++) {
+        const a = (i - 1) * 6, b = i * 6, x = o[b] - o[a], y = o[b + 1] - o[a + 1], z = o[b + 2] - o[a + 2], d = Math.hypot(x, y, z) || 1e-6, e = (d - 0.24) / d, ka = i === 1 ? 0 : 0.5, kb = 1 - ka;
+        o[a] += x * e * ka; o[a + 1] += y * e * ka; o[a + 2] += z * e * ka; o[b] -= x * e * kb; o[b + 1] -= y * e * kb; o[b + 2] -= z * e * kb;
+        const r = Math.hypot(o[b], o[b + 1]) || 1e-6; if (r < CABLE_R + 0.12) { const f = (CABLE_R + 0.12) / r; o[b] *= f; o[b + 1] *= f; }
+      }
+    }
+  }
 
   draw(s: Sim, dt: number) {
     const f = this.f, box = this.r.box, arc = this.r.arc;
@@ -68,20 +121,21 @@ export class View {
     this.green = lerp(this.green, surging ? 1 : 0, damp(9, dt));
     const roll = -s.angle;
     f.roll = roll; f.scroll = s.dist % 1452; f.pulse = (s.dist * 1.6) % 46;
-    f.shade = this.dead ? Math.max(0, 1 - this.dead * 3) : 1;
+    f.time = t; f.dist = s.dist; this.bump = Math.max(0, this.bump - dt * 4); f.bump = 1 + this.bump * this.bump * 0.09; f.hot = lerp(f.hot, this.hotTo, damp(9, dt));
+    this.phys.step(dt, s.speed);
 
     // ---- track
     for (const w of s.walls) {
       const z = s.dist - w.d;
       if (z > 14 || z < -150 || w.smashed) continue;
       const a = s.wallAngle(w), h = 1.35, up = CABLE_R + h / 2 - 0.12;
-      arc.put(a, up, z, 1, w.arc * 1.9, h, w.depth, 0.2, DANGER, 0.12, Q0, 0);
+      arc.put(a, up, z, 1, w.arc * 1.9, h, w.depth, 0.2, DANGER, 0.42, Q0, 0);
       // white "!" badges so danger reads by shape as well as colour
       const n = Math.max(1, Math.round(w.arc / 1.25)), face = z + w.depth / 2;
       for (let i = 0; i < n; i++) {
         const b = a + ((i + 0.5) / n - 0.5) * w.arc;
-        box.put(b, up + 0.17, face, 0, 0.19, 0.52, 0.12, 0.06, WHITE, 0.5, Q0, 0);
-        box.put(b, up - 0.27, face, 0, 0.2, 0.2, 0.12, 0.06, WHITE, 0.5, Q0, 0);
+        box.put(b, up + 0.17, face, 0, 0.19, 0.52, 0.12, 0.06, WHITE, 0.85, Q0, 0);
+        box.put(b, up - 0.27, face, 0, 0.2, 0.2, 0.12, 0.06, WHITE, 0.85, Q0, 0);
       }
     }
     for (const c of s.cells) {
@@ -93,6 +147,25 @@ export class View {
       const ux = 2 * (q.x * q.y - q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z + q.w * q.x);
       box.put(c.a, y + uy * 0.31, z + uz * 0.31, 0, 0.16, 0.14, 0.16, 0.05, WHITE, 0.35, q, ux * 0.31);
     }
+
+    this.hero(s, dt, roll);
+    for (let i = 1; i < this.phys.bodies.length; i++) {
+      const b = this.phys.bodies[i]; if (!b.on) continue;
+      const k = Math.min(1, (b.life - b.age) * 3), hx = b.h[0] * 2 * k, hy = b.h[1] * 2 * k, hz = b.h[2] * 2 * k;
+      box.put(-roll, b.p[1], b.p[2], 0, hx, hy, hz, Math.min(hx, hy, hz) * 0.16, SHARD[b.tint], 0.3, b.q, b.p[0]);
+    }
+
+    // ---- particles
+    const p = this.px;
+    if (surging && Math.random() < dt * 70) this.spawn((Math.random() - 0.5) * 0.9, CABLE_R + 0.3 + Math.random() * 0.8, 0.7, 0, 0.5, s.speed * 0.6, 0.4, 0.2, CHARGE);
+    for (let i = 0; i < P; i++) {
+      const o = i * 8; if (p[o + 6] <= 0) continue;
+      p[o + 6] -= dt; p[o + 4] -= 15 * dt;
+      p[o] += p[o + 3] * dt; p[o + 1] += p[o + 4] * dt; p[o + 2] += (p[o + 5] + s.speed * 0.25) * dt;
+      const z = p[o + 7] * Math.min(1, Math.max(0, p[o + 6]) * 4);
+      if (z > 0.01) box.put(-roll, p[o + 1], p[o + 2], 0, z, z, z, z * 0.25, this.pc[i], 0.35, euler(this.q1, t * 7 + i, i, t * 5), p[o]);
+    }
+    f.casters = box.n;
 
     // ---- scenery: the device you're charging, floating by
     const move = s.speed * dt, parts = this.w.model, cols = this.w.prop;
@@ -114,20 +187,8 @@ export class View {
       box.put(l.a - roll * 0.4, l.r, l.z, 0, 0.05, 0.05, 1.5 + fast * 6, 0.025, WHITE, 1, Q0, 0);
     }
 
-    this.hero(s, dt, roll);
-
-    // ---- particles
-    const p = this.px;
-    if (surging && Math.random() < dt * 70) this.spawn((Math.random() - 0.5) * 0.9, CABLE_R + 0.3 + Math.random() * 0.8, 0.7, 0, 0.5, s.speed * 0.6, 0.4, 0.2, CHARGE);
-    for (let i = 0; i < P; i++) {
-      const o = i * 8; if (p[o + 6] <= 0) continue;
-      p[o + 6] -= dt; p[o + 4] -= 15 * dt;
-      p[o] += p[o + 3] * dt; p[o + 1] += p[o + 4] * dt; p[o + 2] += (p[o + 5] + s.speed * 0.25) * dt;
-      const z = p[o + 7] * Math.min(1, Math.max(0, p[o + 6]) * 4);
-      if (z > 0.01) box.put(-roll, p[o + 1], p[o + 2], 0, z, z, z, z * 0.25, this.pc[i], 0.35, euler(this.q1, t * 7 + i, i, t * 5), p[o]);
-    }
     this.camera(s, dt, fast);
-    this.r.render(f); this.first = false;
+    this.r.render(f, dt); this.first = false;
   }
 
   private hero(s: Sim, dt: number, roll: number) {
@@ -137,10 +198,9 @@ export class View {
     let ox = 0, oy = CABLE_R + 0.52 + Math.sin(t * (idle ? 3 : 13)) * (idle ? 0.05 : 0.035), oz = 0, q: Quat;
     const lean = Math.max(-0.6, Math.min(0.6, s.vel * 0.085));
     if (this.dead) {
-      this.dead += dt; this.spin += dt * 9 * Math.exp(-this.dead * 0.8);
-      this.fv[1] -= 13 * dt; for (let i = 0; i < 3; i++) this.fx[i] += this.fv[i] * dt;
-      ox = this.fx[0]; oy += this.fx[1]; oz = this.fx[2];
-      q = euler(this.q2, this.spin, this.spin * 0.7, this.spin * 0.4);
+      this.dead += dt; const b = this.phys.bodies[0]; q = b.q;
+      if (b.on) { this.hp[0] = b.p[0]; this.hp[1] = b.p[1]; this.hp[2] = b.p[2]; }
+      ox = b.p[0]; oy = b.p[1]; oz = b.p[2];
     } else q = euler(this.q2, idle ? 0 : -0.07, idle ? -0.35 + Math.sin(t * 0.9) * 0.2 : -lean * 0.8, -lean);
     const sy = 1 - this.squash * 0.16, sx = 1 + this.squash * 0.12, big = 1 + g * 0.14;
     const part = (x: number, y: number, z: number, a: number, b: number, d: number, rad: number, col: RGB, glow: number) => {
@@ -151,8 +211,8 @@ export class View {
     };
     part(0, 0, 0, 0.98, 0.76, 0.98, 0.3, c, g * 0.3);
     part(0, -0.02, 0.5, 0.56, 0.46, 0.4, 0.18, c, g * 0.3);
-    part(-0.2, -0.04, -0.72, 0.13, 0.26, 0.6, 0.05, this.prong, 0);
-    part(0.2, -0.04, -0.72, 0.13, 0.26, 0.6, 0.05, this.prong, 0);
+    part(-0.2, -0.04, -0.72, 0.13, 0.26, 0.6, 0.05, this.prong, -0.9);
+    part(0.2, -0.04, -0.72, 0.13, 0.26, 0.6, 0.05, this.prong, -0.9);
     if (t > this.blinkAt + 0.13) this.blinkAt = t + 1.4 + Math.random() * 3;
     const lid = t > this.blinkAt && !this.dead ? 0 : 1, look = Math.max(-0.07, Math.min(0.07, s.vel * 0.02)) + (idle ? Math.sin(t * 0.7) * 0.05 : 0);
     for (const e of [-0.24, 0.24]) {
@@ -162,7 +222,11 @@ export class View {
     // cord tail lags behind the steering
     this.tt += dt;
     if (this.tt > 1 / 60) { this.tt = 0; this.th = (this.th + 47) % 48; this.tail[this.th] = s.angle; }
-    if (!this.dead) for (let i = 1; i <= 9; i++) {
+    if (this.dead) {
+      const zx = 2 * (q.x * q.z + q.y * q.w), zy = 2 * (q.y * q.z - q.x * q.w), zz = 1 - 2 * (q.x * q.x + q.y * q.y); // the plug's back
+      if (dt > 0) this.cord(dt, s.speed, ox + zx * 0.65, oy + zy * 0.65, oz + zz * 0.65);
+      for (let i = 1; i < 10; i++) { const o = i * 6, k = 0.3 - i * 0.014; box.put(-roll, this.rope[o + 1], this.rope[o + 2], 0, k, k, k, k / 2.01, i % 2 ? DEEP : CHARGE, 0.15, Q0, this.rope[o]); }
+    } else for (let i = 1; i <= 9; i++) {
       const a = this.tail[(this.th + i * 2) % 48], w = Math.sin(t * 9 - i * 0.8) * 0.02 * i;
       const k = 0.3 - i * 0.014;
       box.put(s.angle + angDiff(a, s.angle) + w, CABLE_R + 0.45 - i * 0.02, 0.6 + i * 0.23, 0, k, k, 0.34, k / 2.01, i % 2 ? DEEP : CHARGE, 0.15, Q0, 0);
@@ -174,10 +238,12 @@ export class View {
     this.kick = Math.max(0, this.kick - dt * 2.6); this.shake = Math.max(0, this.shake - dt * 2.4);
     let ex: number, ey: number, ez: number, lx = 0, ly: number, lz: number, fov: number, k = 5;
     if (s.phase === 'idle') {
-      const o = Math.sin(t * 0.35) * 0.35 * m, d = tall ? 6.4 : 5.6;
-      ex = Math.sin(0.5 + o) * d; ez = -Math.cos(0.5 + o) * d; ey = 2.9; ly = tall ? 1.1 : 1.35; lz = 0; fov = tall ? 1 : 0.84; k = 3;
+      const o = Math.sin(t * 0.35) * 0.35 * m, d = tall ? 6.6 : 5.8;
+      ex = Math.sin(0.5 + o) * d; ez = -Math.cos(0.5 + o) * d; ey = 2.35; ly = tall ? 1.25 : 1.55; lz = 0; fov = tall ? 1 : 0.84; k = 3;
     } else if (this.dead) {
-      ex = 2.4 * m; ey = 4.6; ez = 8.4; ly = 2.1; lz = -1; fov = tall ? 1.2 : 0.95; k = 2.5;
+      // follow the wreck, but never under the waves
+      const h = this.hp, y = Math.max(-1.5, Math.min(6, h[1])), z = Math.max(-14, Math.min(3, h[2]));
+      ex = Math.max(-5, Math.min(5, h[0] * 0.6)) + 2.6 * m; ey = y + 3.1; ez = z + 8.6; lx = Math.max(-6, Math.min(6, h[0] * 0.8)); ly = y - 0.4; lz = z - 1; fov = tall ? 1.15 : 0.92; k = 3.2;
     } else {
       ex = Math.max(-1, Math.min(1, s.vel * 0.12)) * 0.6; ey = tall ? 5.7 : 5; ez = tall ? 7.8 : 6.8; ly = 1.2; lz = -11;
       fov = (tall ? 1.25 : 1) + (fast * 0.16 + this.kick * 0.13) * m; k = 6;
@@ -191,6 +257,6 @@ export class View {
     e[0] += Math.sin(t * 71) * sh; e[1] += Math.sin(t * 83) * sh;
     const d = s.dist * 0.006, amp = s.phase === 'idle' ? 0.5 : 1;
     f.bend[0] = (Math.sin(d) * 0.0021 + Math.sin(d * 2.3) * 0.0008) * amp * m;
-    f.bend[1] = (-0.0011 + Math.sin(d * 0.8 + 1) * 0.0011) * amp * m;
+    f.bend[1] = (0.00045 + Math.sin(d * 0.8 + 1) * 0.00085) * amp * m;
   }
 }
