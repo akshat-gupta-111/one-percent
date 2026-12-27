@@ -55,7 +55,6 @@ export class Sim {
   streak = 0;
   streakT = 0;
   bonus = 0; // devices finished without dying this run
-  time = 0;
   timer = 0;
   walls: Wall[] = [];
   cells: Cell[] = [];
@@ -71,7 +70,7 @@ export class Sim {
     this.pct = 1;
     this.angle = this.target = angDiff(this.angle, 0);
     this.vel = this.keyVel = this.meter = this.surge = this.chain = this.chainT = 0;
-    this.streak = this.streakT = this.bonus = this.time = this.timer = 0;
+    this.streak = this.streakT = this.bonus = this.timer = 0;
     this.grace = 0;
     this.speed = this.cruise();
     this.phase = 'run';
@@ -116,7 +115,7 @@ export class Sim {
       const d = from + gap;
       const dir = r() < 0.5 ? -1 : 1;
       const reach = KEY_TURN * (gap / v) * 0.55; // always leaves slack for reaction time
-      const max = Math.min(5, 2 + this.device);
+      const max = this.device === 0 && this.pct < 12 ? 1 : Math.min(5, 2 + this.device); // ease the first few in
       let kind = Math.floor(r() * (max + 1));
       if (kind === this.last) kind = Math.floor(r() * (max + 1));
       this.last = kind;
@@ -171,7 +170,6 @@ export class Sim {
 
   /** steer: -1..1 from keys. drag: radians moved since the last step. */
   step(dt: number, steer: number, drag: number) {
-    this.time += dt;
     const live = this.phase === 'run' || this.phase === 'charged';
     if (live) {
       this.keyVel += (steer * KEY_TURN - this.keyVel) * Math.min(1, dt * 22);

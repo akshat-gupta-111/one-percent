@@ -18,7 +18,7 @@ let view: View, renderer: Renderer;
 let screen: 'title' | 'run' | 'over' | 'paused' = 'title';
 const num = $('num'), fill = $('fill'), flash = $('flash'), calls = $('calls');
 const touch = matchMedia('(pointer: coarse)').matches;
-let session = 0, diedAt = 0, slow = 1, prevBest = 0, shown = '', shownFill = -1, hot = false, skyFlip = false, overTimer = 0;
+let session = 0, diedAt = 0, slow = 1, prevBest = 0, shown = '', shownFill = -1, hot = false, skyFlip = false, overTimer = 0, passed = false, close = false;
 
 function setScreen(s: typeof screen) { screen = s; document.body.dataset.screen = s; }
 function paint(d: number) {
@@ -49,7 +49,7 @@ function doFlash(o: number, ms: number) { flash.animate([{ opacity: view.reduced
 function begin(d = save.pick) {
   clearTimeout(overTimer); audio.unlock();
   save.pick = d; save.runs++; session++; store();
-  prevBest = save.best[d] || 0; slow = 1; drag = 0; ptr = -1;
+  prevBest = save.best[d] || 0; slow = 1; drag = 0; ptr = -1; passed = close = false;
   sim.start(d, (Math.random() * 2 ** 32) >>> 0); sim.events.length = 0;
   view.revive(); paint(d); audio.play(d, world(d).root); setScreen('run'); setNum('1%', true);
   (document.activeElement as HTMLElement | null)?.blur();
@@ -111,7 +111,7 @@ function handle() {
       setTimeout(() => { if (sim.phase === 'charged') { paint(sim.device + 1); audio.play(sim.device + 1, world(sim.device + 1).root); call(`Next: ${deviceName(sim.device + 1)}`); } }, 1100);
       break;
     }
-    case 'next': prevBest = save.best[e.device] || 0; setNum('1%', true); if (sim.bonus > 1) call(`${sim.bonus} in a row`); break;
+    case 'next': prevBest = save.best[e.device] || 0; passed = close = false; setNum('1%', true); if (sim.bonus > 1) call(`${sim.bonus} in a row`); break;
     case 'die':
       audio.die(); view.die(); doFlash(0.8, 260); buzz(90); slow = 0.08; diedAt = performance.now();
       overTimer = window.setTimeout(over, 520); break;
@@ -170,20 +170,24 @@ $('share').onclick = async () => {
 };
 
 // ---- loop: per-frame state lives in plain objects; the DOM is touched only when a value changes
-let last = 0, acc = 0, frames = 0;
+let last = 0, acc = 0, frames = 0, redraw = false, before = 0, locked = false;
 const stats = { fps: 0, worst: 0, js: 0 };
 function frame(now: number) {
   requestAnimationFrame(frame);
   const raw = last ? (now - last) / 1000 : 1 / 60; last = now;
   const t0 = performance.now();
-  if (screen === 'paused') return;
+  if (screen === 'paused') { if (redraw) { redraw = false; view.draw(sim, 0); } return; }
   const dt = Math.min(0.05, raw) * slow;
   if (slow < 1) slow = Math.min(1, slow + raw * (slow < 0.3 ? 0.8 : 2.4));
   const n = Math.max(1, Math.ceil(dt * 120)), st = steer();
   for (let i = 0; i < n; i++) { sim.step(dt / n, st, i ? 0 : drag); if (!i) drag = 0; }
   if (sim.events.length) handle();
   if (screen === 'run') {
-    if (sim.phase === 'run') setNum(`${Math.floor(sim.pct)}%`);
+    if (sim.phase === 'run') {
+      const p = Math.floor(sim.pct); setNum(`${p}%`);
+      if (!passed && prevBest > 5 && prevBest < 100 && p > prevBest) { passed = true; call('New best'); setNum(shown, true); audio.full(); }
+      if (!close && p >= 90) { close = true; call('10% to go'); }
+    }
     const h = sim.surge > 0 || sim.phase === 'charged';
     if (h !== hot) { hot = h; num.classList.toggle('hot', h); }
     const f = Math.round((sim.surge > 0 ? sim.surge / 4.2 : sim.meter) * 100) / 100;
@@ -196,20 +200,24 @@ function frame(now: number) {
   if (raw < 0.2) { acc += raw; frames++; stats.worst = Math.max(stats.worst, raw); }
   if (frames >= 60) {
     stats.fps = frames / acc;
-    if (stats.fps < 50 && renderer.quality > 0.5) { renderer.quality *= 0.85; renderer.resize(); }
+    if (!locked && before && stats.fps < before * 1.08) { // no gain: the frame rate is capped (low power mode), so restore sharpness
+      renderer.quality = Math.min(1, renderer.quality / 0.85); renderer.resize(); locked = true;
+    } else if (!locked && stats.fps < 50 && renderer.quality > 0.5) { before = stats.fps; renderer.quality *= 0.85; renderer.resize(); }
+    else before = 0;
     frames = acc = 0;
   }
 }
 
 try {
   renderer = new Renderer($<HTMLCanvasElement>('c')); view = new View(renderer);
-  renderer.resize(); addEventListener('resize', () => renderer.resize());
+  renderer.resize(); addEventListener('resize', () => { renderer.resize(); redraw = true; });
   $('mute').setAttribute('aria-pressed', String(save.muted));
   if (!touch) $('how').textContent = 'Spin around the cable with the arrow keys or by dragging. Dodge the red, grab the green, get to 100%.';
   save.pick = Math.min(save.pick, save.open); home();
   requestAnimationFrame(frame);
   const q = new URLSearchParams(location.search); // ?bot plays itself, for testing
   if (q.has('bot')) void import('./bot.ts').then((m) => { bot = m.botSteer; Object.assign(window, { game: { sim, stats, renderer, begin, save } }); });
-} catch {
+} catch (e) {
+  console.error(e);
   $('title').innerHTML = '<h1>This browser can’t draw 3D</h1><p>The game needs WebGL 2. Try the latest Chrome, Safari, Firefox or Edge.</p>';
 }
