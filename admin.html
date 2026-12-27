@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#12102a">
+<title>1% admin</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/src/admin.css">
+</head>
+<body>
+<main id="gate" hidden>
+  <form id="login">
+    <h1>1% admin</h1>
+    <label>Username<input name="user" autocomplete="username" required autocapitalize="off"></label>
+    <label>Password<input name="pass" type="password" autocomplete="current-password" required></label>
+    <button>Sign in</button>
+    <p class="err" id="err" role="alert"></p>
+  </form>
+</main>
+<div id="app" hidden>
+  <header>
+    <h1>1% admin</h1>
+    <p id="fresh" role="status"></p>
+    <button id="out" class="quiet">Sign out</button>
+  </header>
+  <p class="warn" id="weak" hidden>Anyone can guess admin / admin. Set ADMIN_USER and ADMIN_PASS in Vercel, then redeploy.</p>
+  <section class="top">
+    <div class="live"><b id="live">0</b><span>playing right now</span></div>
+    <dl id="tiles"></dl>
+  </section>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Group charts by"><button data-by="hour">Per hour</button><button data-by="day">Per day</button><button data-by="month">Per month</button></div>
+    <span id="span"></span>
+    <button id="table" class="quiet" aria-pressed="false">Show as table</button>
+  </div>
+  <div id="charts"></div>
+  <section class="grid">
+    <article class="wide"><h2>When people play</h2><p>Time spent over the last 30 days, by weekday and hour (India time)</p><div id="heat"></div></article>
+    <article><h2>Devices charged</h2><p>Runs on each device, and how many reached 100%</p><div id="play"></div></article>
+    <article><h2>Where runs end</h2><p>Battery level at the moment of the crash</p><div id="ends"></div></article>
+    <article><h2>Countries</h2><p>Visits</p><div id="countries"></div></article>
+    <article><h2>Screens and browsers</h2><p>Visits</p><div id="tech"></div></article>
+  </section>
+</div>
+<div id="tip" role="tooltip" hidden></div>
+<script type="module" src="/src/admin.ts"></script>
+</body>
+</html>

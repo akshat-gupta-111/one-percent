@@ -33,6 +33,7 @@ body[data-screen=title] #title,body[data-screen=over] #over,body[data-screen=pau
 #paused{padding-bottom:22vh}
 h1,h2{font:400 clamp(28px,5.6vw,46px)/1.04 Bagel,system-ui;letter-spacing:-.012em;text-wrap:balance}
 .panel p{max-width:42ch;text-wrap:balance}
+.fine{font-size:13px;opacity:.75}
 .boost{font-weight:650}
 .tries{display:flex;align-items:flex-end;gap:5px;height:44px}.tries[hidden]{display:none}
 .tries i{width:14px;height:44px;border-radius:4px;background:var(--ink);opacity:.45;transform:scaleY(var(--h));transform-origin:50% 100%}.tries i.now{opacity:1}.tries i.peak{opacity:1;background:#2fd158}
@@ -54,5 +55,5 @@ h1,h2{font:400 clamp(28px,5.6vw,46px)/1.04 Bagel,system-ui;letter-spacing:-.012e
 .devices button:disabled::after{content:" locked";font-weight:500}
 .fail{position:absolute;inset:auto 24px 24px;text-align:center}
 @media (orientation:portrait){.num{top:calc(env(safe-area-inset-top) + 9.5vh)}}
-@media (max-height:520px){.num{font-size:44vh}.panel{gap:6px;padding-bottom:10px}#title p,#over #quip,.tries,.note{display:none}.devices{margin-top:0}h1,h2{font-size:26px}.go,.alt{padding-block:12px 13px}}
+@media (max-height:520px){.num{font-size:44vh}.panel{gap:6px;padding-bottom:10px}#title #how,#over #quip,.tries,.note{display:none}.devices{margin-top:0}h1,h2{font-size:26px}.go,.alt{padding-block:12px 13px}}
 @media (prefers-reduced-motion:reduce){.panel{transition-duration:.01s}}

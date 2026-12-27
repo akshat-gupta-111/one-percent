@@ -4,6 +4,7 @@ import { View } from './view.ts';
 import { Audio } from './audio.ts';
 import { WORLDS, deviceName, world } from './worlds.ts';
 import { quip } from './copy.ts';
+import * as track from './stats.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const KEY = 'one-percent';
@@ -79,7 +80,7 @@ function note(): string {
 function keepBest() { const d = sim.device, p = Math.floor(sim.pct); if (p > (save.best[d] || 0)) { save.best[d] = p; store(); } }
 function over() {
   const d = sim.device, p = Math.floor(sim.pct), w = world(d), lap = deviceName(d).slice(w.name.length);
-  keepBest();
+  keepBest(); track.run(d, p);
   // Losing is never wasted: the further you got, the more fast charge you restart with.
   carry = Math.min(0.9, 0.2 + p * 0.0075);
   const tries = ((save.tries[d] ||= []).push(p), save.tries[d] = save.tries[d].slice(-10));
@@ -110,7 +111,7 @@ function handle() {
     case 'surgeEnd': break;
     case 'full': {
       audio.full(); view.full(); setNum('100%', true); call('Fully charged', true); doFlash(0.7, 500); buzz([20, 40, 60]);
-      save.best[e.device] = 100; save.open = Math.max(save.open, e.device + 1); save.pick = e.device + 1; store();
+      track.run(e.device, 100); save.best[e.device] = 100; save.open = Math.max(save.open, e.device + 1); save.pick = e.device + 1; store();
       setTimeout(() => { if (sim.phase === 'charged') { paint(sim.device + 1); audio.play(sim.device + 1, world(sim.device + 1).root); call(`Next: ${deviceName(sim.device + 1)}, ${world(sim.device + 1).sky.time}`); } }, 1100);
       break;
     }
@@ -222,6 +223,7 @@ try {
   if (!touch) $('how').textContent = 'Spin around the cable with the arrow keys or by dragging. Dodge the red, grab the green, get to 100%.';
   save.pick = Math.min(save.pick, save.open); home();
   requestAnimationFrame(frame);
+  track.start(() => screen === 'run');
   const q = new URLSearchParams(location.search); // ?bot plays itself, for testing
   if (q.has('bot')) void import('./bot.ts').then((m) => { bot = m.botSteer; Object.assign(window, { game: { sim, stats, renderer, view, begin, save } }); });
 } catch (e) {

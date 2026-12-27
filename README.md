@@ -19,3 +19,9 @@ npm run build
 Add `?bot` to the URL to watch it play itself.
 
 `src/sim.ts` is the whole game with no browser code in it. `src/view.ts` turns that state into instances, `src/gl.ts` draws them, `src/physics.ts` handles crashes, `src/audio.ts` synthesises the sound.
+
+## Stats
+
+`/admin` shows live players, totals and time spent per hour, day and month. The game sends a random ID, active seconds and finished runs to `/api/t`; no names, and IP addresses are never stored. Browsers that send Global Privacy Control are not counted.
+
+It needs a Redis database with the Upstash REST API (`KV_REST_API_URL` and `KV_REST_API_TOKEN`). Without one the game still works and nothing is recorded. Set `ADMIN_USER` and `ADMIN_PASS` to change the sign-in. `STATS_UTC_OFFSET_MINUTES` sets the time zone (default 330, India).
